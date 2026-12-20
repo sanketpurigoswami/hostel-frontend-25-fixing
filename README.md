@@ -7,6 +7,7 @@ This project includes a pre-configured `axiosInstance.js` file for making HTTP r
 1. Ensure you have a `.env` file in the root of your project.
 2. Add the following environment variable to the `.env` file:
 
+
    ```env
    VITE_BASE_URL=http://localhost/hostel-backend/
    ```

@@ -1,0 +1,10 @@
+{
+  "name": "hostel-sse-server",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Zero-dependency Node.js Server-Sent Events (SSE) relay for live hostel room availability updates.",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

@@ -4,7 +4,7 @@ import axiosInstance from "../../Helper/axiosInstance";
 import toast from "react-hot-toast";
 import { Captcha } from "../../components/CAPTACH/Captcha";
 import { Alert } from "@mui/material";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 
 
@@ -35,8 +35,19 @@ function ProceedButton({ newSelectedRoom, handleClick }) {
   const [verified, setVerified] = useState(false);
   const [showCaptcha, setShowCaptcha] = useState(true);
 
+  useEffect(() => {
+    if (!newSelectedRoom) {
+      setVerified(false);
+      setShowCaptcha(true);
+    }
+  }, [newSelectedRoom]);
+
 
   const handleProceed = async () => {
+    if (!newSelectedRoom) {
+      toast.error("Please select a room.");
+      return;
+    }
     var data = separateString(newSelectedRoom);
     data.code = session.code;
     //  console.log('asdf;lkj', data);
@@ -94,14 +105,14 @@ function ProceedButton({ newSelectedRoom, handleClick }) {
         ` sticky  bottom-[5px] left-3/4  md:w-32 text-2xl md:h-16 p-2 rounded-md ml-[80%] z-1 
        
           
-           ${verified ? "bg-blue-900 text-white" : "bg-blue-300"
+           ${verified && newSelectedRoom ? "bg-blue-900 text-white" : "bg-blue-300"
         } `}
         onClick={async () => {
           ////console.log('kukuku', newSelectedRoom);
           handleProceed();
         }}
 
-        disabled={!verified}
+        disabled={!verified || !newSelectedRoom}
       >
         Proceed
       </button>

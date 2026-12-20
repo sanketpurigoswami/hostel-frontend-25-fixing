@@ -28,15 +28,85 @@ import { mgh_p2_b } from "../../components/HostelSeats/MghPhase2B";
 
 
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Steps from "../../components/Navbar/Steps";
 import StepProcessBar from "../../components/StepProcessBar/StepProcessBar";
 import ProcessBar from "../../components/StepProcessBar/ProcessBar";
 import FirstYear from "../../components/StepProcessBar/FirstYearProcessBar";
 import { useSession } from "../../components/ProtectedPath/SessionContext";
 import axiosInstance from "../../Helper/axiosInstance";
+import { useRoomUpdatesSSE } from "../../Helper/useRoomUpdatesSSE";
 import toast from "react-hot-toast";
 import { useNavigate } from "react-router-dom";
+
+function patchHostelState(setState, updatesById) {
+  setState((prev) => {
+    let hostelChanged = false;
+    const nextHostel = { ...prev };
+
+    for (const floor in prev) {
+      const floorData = prev[floor];
+      if (!floorData || typeof floorData !== "object") continue;
+
+      let floorChanged = false;
+      const nextFloor = { ...floorData };
+
+      for (const wing in floorData) {
+        const wingRooms = floorData[wing];
+        if (!Array.isArray(wingRooms)) continue;
+
+        let wingChanged = false;
+        const nextWing = wingRooms.map((room) => {
+          const patch = updatesById.get(room.roomId);
+          if (!patch) return room;
+
+          const nextVacant =
+            patch.vacant_seats !== undefined && !Number.isNaN(Number(patch.vacant_seats))
+              ? Number(patch.vacant_seats)
+              : room.no_of_vacant;
+
+          const nextTotal =
+            patch.total_seats !== undefined && !Number.isNaN(Number(patch.total_seats))
+              ? Number(patch.total_seats)
+              : room.no_of_available_seats;
+
+          const nextAvailable =
+            patch.available !== undefined || patch.block !== undefined
+              ? Boolean(Number(patch.available ?? 1)) && !Boolean(Number(patch.block ?? 0))
+              : room.isAvailable;
+
+          if (
+            nextVacant === room.no_of_vacant &&
+            nextTotal === room.no_of_available_seats &&
+            nextAvailable === room.isAvailable
+          ) {
+            return room;
+          }
+
+          wingChanged = true;
+          return {
+            ...room,
+            isAvailable: nextAvailable,
+            no_of_vacant: nextVacant,
+            no_of_available_seats: nextTotal,
+          };
+        });
+
+        if (wingChanged) {
+          nextFloor[wing] = nextWing;
+          floorChanged = true;
+        }
+      }
+
+      if (floorChanged) {
+        nextHostel[floor] = nextFloor;
+        hostelChanged = true;
+      }
+    }
+
+    return hostelChanged ? nextHostel : prev;
+  });
+}
 
 function JustifiedExample() {
   const [selectedHostel, setSelectedHostel] = useState("");
@@ -74,7 +144,7 @@ function JustifiedExample() {
   const { session, updateSession } = useSession();
   const navigate = useNavigate();
 
-  const getRoomData = async () => {
+  const getRoomData = async ({ silent = false } = {}) => {
     try {
       let url = (session?.sem === '1') ? `/first_year_get_room_details.php` : `/get_room_details.php`;
 
@@ -83,17 +153,20 @@ function JustifiedExample() {
         rollno: session?.roll,
         application_id: session?.application_id,
       });
-      await toast.promise(res, {
-        loading: "Fetching rooms for you.",
-        success: (data) => {
-          // console.log(data?.data);
-          return data?.data?.message;
-        },
-        error: (data) => {
-          // console.log('error data', data);
-          return data?.response?.data.message;
-        },
-      });
+
+      if (!silent) {
+        await toast.promise(res, {
+          loading: "Fetching rooms for you.",
+          success: (data) => {
+            // console.log(data?.data);
+            return data?.data?.message;
+          },
+          error: (data) => {
+            // console.log('error data', data);
+            return data?.response?.data.message;
+          },
+        });
+      }
 
       res = await res;
 
@@ -121,6 +194,74 @@ function JustifiedExample() {
   useEffect(() => {
     getRoomData();
   }, []);
+
+  const selectedRoomRef = useRef(selectedRoom);
+  selectedRoomRef.current = selectedRoom;
+
+  const getRoomDataRef = useRef(getRoomData);
+  getRoomDataRef.current = getRoomData;
+
+  const handleLiveRoomUpdates = useCallback((updates) => {
+    const updatesById = new Map();
+    for (const item of updates) {
+      if (!item || typeof item !== "object") continue;
+      const roomId = item.roomId
+        ? String(item.roomId)
+        : item.hostel_name && item.room_no !== undefined && item.room_no !== null
+          ? `${item.hostel_name}_${item.room_no}`
+          : "";
+      if (roomId) {
+        updatesById.set(roomId, item);
+      }
+    }
+
+    if (updatesById.size === 0) return;
+
+    patchHostelState(setMbhAState, updatesById);
+    patchHostelState(setMbhBState, updatesById);
+    patchHostelState(setMbhFState, updatesById);
+    patchHostelState(setBh6State, updatesById);
+    patchHostelState(setBh7State, updatesById);
+    patchHostelState(setBh3State, updatesById);
+    patchHostelState(setBh4State, updatesById);
+    patchHostelState(setBh1State, updatesById);
+    patchHostelState(setBh7eState, updatesById);
+    patchHostelState(setGh2State, updatesById);
+    patchHostelState(setGh1State, updatesById);
+    patchHostelState(setMgh2020State, updatesById);
+    patchHostelState(setMghP2AState, updatesById);
+    patchHostelState(setMghP2BState, updatesById);
+
+    const currentSelected = selectedRoomRef.current;
+    if (currentSelected?.roomID && updatesById.has(currentSelected.roomID)) {
+      const patch = updatesById.get(currentSelected.roomID);
+      const becameFull =
+        patch.vacant_seats !== undefined && Number(patch.vacant_seats) <= 0;
+      const becameUnavailable =
+        (patch.available !== undefined && !Number(patch.available)) ||
+        (patch.block !== undefined && Boolean(Number(patch.block)));
+
+      if (becameFull || becameUnavailable) {
+        setSelectedRoom({
+          hname: "",
+          roomID: "",
+          roomNo: null,
+        });
+        toast.error(
+          `Room ${currentSelected.roomNo ?? patch.room_no ?? ""} was just booked or made unavailable. Please select another room.`
+        );
+      }
+    }
+  }, []);
+
+  const handleSseReconnect = useCallback(() => {
+    getRoomDataRef.current?.({ silent: true });
+  }, []);
+
+  const { connectionStatus } = useRoomUpdatesSSE({
+    onRoomUpdates: handleLiveRoomUpdates,
+    onReconnect: handleSseReconnect,
+  });
 
   const processFetchedData = () => {
     ////console.log('i am fetched data', fetchedData);
@@ -248,6 +389,20 @@ function JustifiedExample() {
         <h1 className="text-center bold text-4xl m-auto font-black ">
           Available Hostels
         </h1>
+        {connectionStatus !== "idle" && (
+          <div className="mt-2 flex items-center justify-center gap-2 text-xs font-medium text-slate-600">
+            <span
+              className={`inline-block h-2 w-2 rounded-full ${
+                connectionStatus === "connected" ? "bg-green-500" : "bg-amber-500"
+              }`}
+            />
+            <span>
+              {connectionStatus === "connected"
+                ? "Live room updates active"
+                : "Connecting to live updates..."}
+            </span>
+          </div>
+        )}
       </div>
 
       <Tabs

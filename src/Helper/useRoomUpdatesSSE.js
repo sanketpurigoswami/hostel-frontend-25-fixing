@@ -17,12 +17,7 @@ function extractUpdates(rawData) {
   return [];
 }
 
-/**
- * Subscribes to Server-Sent Events (SSE) for real-time hostel room updates.
- *
- * Returns { connectionStatus } where status is one of:
- * "idle" | "connecting" | "connected" | "reconnecting"
- */
+// Subscribe to live room updates over SSE
 export function useRoomUpdatesSSE({
   url,
   enabled = true,
@@ -33,6 +28,7 @@ export function useRoomUpdatesSSE({
   const onRoomUpdatesRef = useRef(onRoomUpdates);
   const onReconnectRef = useRef(onReconnect);
 
+  // Keep latest callbacks in refs to avoid reconnecting EventSource on re-render
   useEffect(() => {
     onRoomUpdatesRef.current = onRoomUpdates;
   }, [onRoomUpdates]);
@@ -57,6 +53,7 @@ export function useRoomUpdatesSSE({
 
     const handleOpen = () => {
       setConnectionStatus("connected");
+      // Only re-sync on reconnect; initial load already fetches room data
       if (hasConnectedOnce) {
         onReconnectRef.current?.();
       } else {

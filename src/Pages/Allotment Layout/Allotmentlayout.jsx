@@ -39,6 +39,7 @@ import { useRoomUpdatesSSE } from "../../Helper/useRoomUpdatesSSE";
 import toast from "react-hot-toast";
 import { useNavigate } from "react-router-dom";
 
+// Immutably patch only affected floors/wings so HostelView updates cleanly
 function patchHostelState(setState, updatesById) {
   setState((prev) => {
     let hostelChanged = false;
@@ -154,6 +155,7 @@ function JustifiedExample() {
         application_id: session?.application_id,
       });
 
+      // Skip loading toast during silent SSE reconnect sync
       if (!silent) {
         await toast.promise(res, {
           loading: "Fetching rooms for you.",
@@ -201,6 +203,7 @@ function JustifiedExample() {
   const getRoomDataRef = useRef(getRoomData);
   getRoomDataRef.current = getRoomData;
 
+  // Apply live SSE room updates to hostel state
   const handleLiveRoomUpdates = useCallback((updates) => {
     const updatesById = new Map();
     for (const item of updates) {
@@ -232,6 +235,7 @@ function JustifiedExample() {
     patchHostelState(setMghP2AState, updatesById);
     patchHostelState(setMghP2BState, updatesById);
 
+    // Deselect room if it became full or unavailable while selected
     const currentSelected = selectedRoomRef.current;
     if (currentSelected?.roomID && updatesById.has(currentSelected.roomID)) {
       const patch = updatesById.get(currentSelected.roomID);
@@ -254,6 +258,7 @@ function JustifiedExample() {
     }
   }, []);
 
+  // Silently refetch rooms after SSE reconnect to catch missed updates
   const handleSseReconnect = useCallback(() => {
     getRoomDataRef.current?.({ silent: true });
   }, []);
@@ -389,6 +394,7 @@ function JustifiedExample() {
         <h1 className="text-center bold text-4xl m-auto font-black ">
           Available Hostels
         </h1>
+        {/* Live SSE connection status */}
         {connectionStatus !== "idle" && (
           <div className="mt-2 flex items-center justify-center gap-2 text-xs font-medium text-slate-600">
             <span

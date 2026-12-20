@@ -35,6 +35,7 @@ function toFiniteNumber(value) {
   return Number.isFinite(num) ? num : undefined;
 }
 
+// Normalize incoming room update and build "<hostel_name>_<room_no>" roomId
 function normalizeUpdate(item) {
   if (!item || typeof item !== "object") return null;
 
@@ -126,6 +127,7 @@ export function createSseServer(options = {}) {
 
   const clients = new Set();
 
+  // Keep-alive ping so proxies don't drop idle SSE connections
   const heartbeatTimer = setInterval(() => {
     for (const clientRes of clients) {
       try {
@@ -162,6 +164,7 @@ export function createSseServer(options = {}) {
       return;
     }
 
+    // SSE stream endpoint for connected students
     if (req.method === "GET" && pathname === "/events") {
       res.writeHead(200, {
         "Content-Type": "text/event-stream; charset=utf-8",
@@ -185,6 +188,7 @@ export function createSseServer(options = {}) {
       return;
     }
 
+    // Broadcast room updates sent by PHP after a booking/change
     if (req.method === "POST" && pathname === "/notify") {
       if (sseSecret && req.headers["x-sse-secret"] !== sseSecret) {
         sendJson(res, 401, { status: "error", message: "Unauthorized" });
@@ -248,6 +252,7 @@ export function createSseServer(options = {}) {
     sendJson(res, 404, { status: "error", message: "Not found" });
   });
 
+  // Tear down heartbeat and open streams on shutdown
   const closeAll = () => {
     clearInterval(heartbeatTimer);
     for (const clientRes of clients) {

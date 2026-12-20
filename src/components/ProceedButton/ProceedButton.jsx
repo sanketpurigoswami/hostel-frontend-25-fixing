@@ -35,6 +35,7 @@ function ProceedButton({ newSelectedRoom, handleClick }) {
   const [verified, setVerified] = useState(false);
   const [showCaptcha, setShowCaptcha] = useState(true);
 
+  // Reset captcha if selected room is cleared (e.g., booked by another student)
   useEffect(() => {
     if (!newSelectedRoom) {
       setVerified(false);
